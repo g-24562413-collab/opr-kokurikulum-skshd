@@ -89,11 +89,14 @@ canvas{display:block;width:100%;height:auto;background:#fff;box-shadow:0 4px 18p
 </div>
 <div class="bar"><div id="status" role="status"></div>
  <button class="main" id="pdf" disabled>Muat turun PDF</button>
+ <button class="main" id="saveDrive">Hantar &amp; Simpan ke Sekolah</button>
  <button id="jpg" disabled>Muat turun gambar (JPG)</button>
 </div>
 
 <script>
 const $=id=>document.getElementById(id);
+// Masukkan URL Web App Google Apps Script selepas deploy
+const DRIVE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyDnavUg30c2es_CQlUDc5tv0IHbwTYmEAW0kdfqqC2OZeiZRiqljrI-DaUz-UMLRh0Cg/exec';
 const FIELDS=['kategori','unit','tarikh','masa','tempat','kali','ahli','bilguru','aktiviti','pikebm','ulasan','guru','sedia','semak','sekolah'];
 const DEF={kategori:'kelab',unit:'KELAB DOKTOR MUDA',tarikh:'',masa:'',tempat:'',kali:'',ahli:'',bilguru:'',aktiviti:'',pikebm:'',ulasan:'',guru:'',sedia:'',semak:'',
 sekolah:'SEKOLAH KEBANGSAAN SUNGAI HAJI DORANI\n45300 SUNGAI BESAR,\nSELANGOR DARUL EHSAN.'};
@@ -253,6 +256,32 @@ async function offer(ext){
   const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename(ext);
   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 }
+async function saveToDrive(){
+  if(!DRIVE_SCRIPT_URL.startsWith('https://script.google.com/')){
+    $('status').textContent='Sambungan Google Drive belum ditetapkan. Masukkan URL Web App Apps Script dalam kod HTML.';
+    return;
+  }
+  const btn=$('saveDrive'); btn.disabled=true; $('status').textContent='Sedang menyediakan laporan untuk dihantar...';
+  try{
+    draw();
+    const pdf=await makePdf();
+    const base64=await new Promise((resolve,reject)=>{
+      const reader=new FileReader(); reader.onload=()=>resolve(String(reader.result).split(',')[1]); reader.onerror=reject; reader.readAsDataURL(pdf);
+    });
+    const payload={
+      fields:Object.fromEntries(FIELDS.map(id=>[id,$(id).value])),
+      pdfBase64:base64,
+      filename:filename('pdf'),
+      submittedAt:new Date().toISOString()
+    };
+    // no-cors is used because Apps Script Web App redirects; request is sent, response cannot be read by browser.
+    await fetch(DRIVE_SCRIPT_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload)});
+    $('status').textContent='Permintaan dihantar. Semak folder Google Drive/Google Sheets untuk pengesahan rekod.';
+  }catch(e){
+    $('status').textContent='Gagal menghantar. Semak sambungan internet dan URL Apps Script.';
+  }finally{btn.disabled=false;}
+}
+$('saveDrive').onclick=saveToDrive;
 $('pdf').onclick=()=>offer('pdf');
 $('jpg').onclick=()=>offer('jpg');
 draw();
